@@ -14,6 +14,9 @@
 #include <sensor_msgs/Joy.h>
 #include <std_msgs/Int16MultiArray.h>
 
+#include <fstream>
+#include <cmath>
+
 namespace legged {
 bool UnitreeHW::init(ros::NodeHandle& root_nh, ros::NodeHandle& robot_hw_nh) {
   if (!LeggedHW::init(root_nh, robot_hw_nh)) {
@@ -54,6 +57,11 @@ bool UnitreeHW::init(ros::NodeHandle& root_nh, ros::NodeHandle& robot_hw_nh) {
 
   joyPublisher_ = root_nh.advertise<sensor_msgs::Joy>("/joy", 10);
   contactPublisher_ = root_nh.advertise<std_msgs::Int16MultiArray>(std::string("/contact"), 10);
+
+  if (!initDataRecord()) {
+    ROS_ERROR("Failed to open data recording files");
+    return false;
+  }
   return true;
 }
 
@@ -78,9 +86,13 @@ void UnitreeHW::read(const ros::Time& time, const ros::Duration& /*period*/) {
   imuData_.linearAcc_[1] = lowState_.imu.accelerometer[1];
   imuData_.linearAcc_[2] = lowState_.imu.accelerometer[2];
 
-  for (size_t i = 0; i < CONTACT_SENSOR_NAMES.size(); ++i) {
-    contactState_[i] = lowState_.footForce[i] > contactThreshold_;
-  }
+  // for (size_t i = 0; i < CONTACT_SENSOR_NAMES.size(); ++i) {
+  //   contactState_[i] = lowState_.footForce[i] > contactThreshold_;
+  // }
+  contactState_[0] = lowState_.footForce[0] > 50.0;
+  contactState_[1] = lowState_.footForce[1] > 110.0;
+  contactState_[2] = lowState_.footForce[2] > 110.0;
+  contactState_[3] = lowState_.footForce[3] > 90.0;
 
   // Set feedforward and velocity cmd to zero to avoid for safety when not controller setCommand
   std::vector<std::string> names = hybridJointInterface_.getNames();
@@ -93,6 +105,8 @@ void UnitreeHW::read(const ros::Time& time, const ros::Duration& /*period*/) {
 
   updateJoystick(time);
   updateContact(time);
+
+  recordData();
 }
 
 void UnitreeHW::write(const ros::Time& /*time*/, const ros::Duration& /*period*/) {
@@ -204,6 +218,58 @@ void UnitreeHW::updateContact(const ros::Time& time) {
     contactMsg.data.push_back(lowState_.footForce[i]);
   }
   contactPublisher_.publish(contactMsg);
+}
+
+bool UnitreeHW::initDataRecord() {
+  // 打开文件用于记录数据
+  footForceFile_.open("/home/zlz/Downloads/UnitreeTest/legged_ws/src/legged_control/dataSave/foot_force.csv");
+  rpyFile_.open("/home/zlz/Downloads/UnitreeTest/legged_ws/src/legged_control/dataSave/rpy.csv");
+  
+  // 写入表头
+  if(footForceFile_.is_open()) {
+    footForceFile_ << "Time,RF_Force,LF_Force,RH_Force,LH_Force\n";
+  }
+  
+  if(rpyFile_.is_open()) {
+    rpyFile_ << "Time,Roll,Pitch,Yaw\n";
+  }
+  
+  return footForceFile_.is_open() && rpyFile_.is_open();
+}
+
+void UnitreeHW::recordData() {
+  // 获取当前时间
+  double currentTime = ros::Time::now().toSec();
+  
+  // 记录足端力数据
+  footForceFile_ << currentTime << ","
+                 << lowState_.footForce[0] << ","
+                 << lowState_.footForce[1] << ","
+                 << lowState_.footForce[2] << ","
+                 << lowState_.footForce[3] << "\n";
+  
+  // 四元数转欧拉角
+  double q0 = lowState_.imu.quaternion[0];
+  double q1 = lowState_.imu.quaternion[1];
+  double q2 = lowState_.imu.quaternion[2];
+  double q3 = lowState_.imu.quaternion[3];
+  
+  // 计算roll (x-axis rotation)
+  double roll = atan2(2*(q0*q1 + q2*q3), 1 - 2*(q1*q1 + q2*q2));
+  // 计算pitch (y-axis rotation)
+  double pitch = asin(2*(q0*q2 - q3*q1));
+  // 计算yaw (z-axis rotation)
+  double yaw = atan2(2*(q0*q3 + q1*q2), 1 - 2*(q2*q2 + q3*q3));
+  
+  // 将弧度转换为角度
+  roll *= 180.0/M_PI;
+  pitch *= 180.0/M_PI;
+  yaw *= 180.0/M_PI;
+  
+  rpyFile_ << currentTime << ","
+           << roll << ","
+           << pitch << ","
+           << yaw << "\n";
 }
 
 }  // namespace legged

@@ -14,6 +14,7 @@
 #include "unitree_legged_sdk_3_8_0/safety.h"
 #include "unitree_legged_sdk_3_8_0/udp.h"
 #endif
+#include <fstream>
 
 namespace legged {
 const std::vector<std::string> CONTACT_SENSOR_NAMES = {"RF_FOOT", "LF_FOOT", "RH_FOOT", "LH_FOOT"};
@@ -91,6 +92,11 @@ class UnitreeHW : public LeggedHW {
   ros::Publisher joyPublisher_;
   ros::Publisher contactPublisher_;
   ros::Time lastJoyPub_, lastContactPub_;
+
+  std::ofstream footForceFile_;
+  std::ofstream rpyFile_;
+  bool initDataRecord();
+  void recordData();
 };
 
 }  // namespace legged
