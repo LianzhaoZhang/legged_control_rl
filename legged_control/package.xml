@@ -14,6 +14,17 @@
 
     <buildtool_depend>catkin</buildtool_depend>
 
+    <depend>legged_unitree_description</depend>
+    <depend>legged_gazebo</depend>
+    <depend>legged_common</depend>
+    <depend>legged_estimation</depend>
+    <depend>legged_wbc</depend>
+    <depend>legged_interface</depend>
+    <depend>legged_controllers</depend>
+    <depend>legged_rl_controllers</depend>
+    <depend>legged_hw</depend>
+    <depend>legged_unitree_hw</depend>
+
     <export>
         <metapackage/>
     </export>

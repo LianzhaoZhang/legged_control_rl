@@ -12,6 +12,7 @@ find_package(catkin REQUIRED
         controller_interface
         )
 
+set(onnxruntime_DIR ${CMAKE_CURRENT_SOURCE_DIR}/onnxruntime/cmake)
 find_package(onnxruntime REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(pinocchio REQUIRED pinocchio)

@@ -40,7 +40,7 @@ bool RLControllerBase::init(hardware_interface::RobotHW* robotHw, ros::NodeHandl
   // Hardware interface
   auto* hybridJointInterface = robotHw->get<HybridJointInterface>();
   std::vector<std::string> jointNames{"LF_HAA", "LF_HFE", "LF_KFE", "LH_HAA", "LH_HFE", "LH_KFE",
-                                         "RF_HAA", "RF_HFE", "RF_KFE", "RH_HAA", "RH_HFE", "RH_KFE"};
+                                      "RF_HAA", "RF_HFE", "RF_KFE", "RH_HAA", "RH_HFE", "RH_KFE"};
 
   for (const auto& jointName : jointNames) {
     hybridJointHandles_.push_back(hybridJointInterface->getHandle(jointName));

@@ -15,6 +15,12 @@
 
 namespace legged {
 
+// 关节顺序映射:
+// C++/pinocchio 顺序: FL(0-2), RL(3-5), FR(6-8), RR(9-11)
+// 训练/Isaac Gym 顺序: FR(0-2), FL(3-5), RR(6-8), RL(9-11)
+static const int kCppToTrain[12] = {3, 4, 5, 9, 10, 11, 0, 1, 2, 6, 7, 8};
+static const int kTrainToCpp[12] = {6, 7, 8, 0, 1, 2, 9, 10, 11, 3, 4, 5};
+
 void LeggedRLController::handleWalkMode() {
   // compute observation & actions
   if (loopCount_ % robotCfg_.controlCfg.decimation == 0) {
@@ -27,11 +33,12 @@ void LeggedRLController::handleWalkMode() {
                    [actionMin, actionMax](scalar_t x) { return std::max(actionMin, std::min(actionMax, x)); });
   }
 
-  // set action
-  for (int i = 0; i < hybridJointHandles_.size(); i++) {
-    scalar_t pos_des = actions_[i] * robotCfg_.controlCfg.actionScale + defaultJointAngles_(i, 0);
-    hybridJointHandles_[i].setCommand(pos_des, 0, robotCfg_.controlCfg.stiffness, robotCfg_.controlCfg.damping, 0);
-    lastActions_(i, 0) = actions_[i];
+  // set action: actions_ 是训练顺序(FR,FL,RR,RL)，需要映射到 pinocchio 顺序
+  for (int t = 0; t < 12; t++) {
+    int c = kTrainToCpp[t];  // 训练索引 t 对应的 pinocchio 索引
+    scalar_t pos_des = actions_[t] * robotCfg_.controlCfg.actionScale + defaultJointAngles_(c, 0);
+    hybridJointHandles_[c].setCommand(pos_des, 0, robotCfg_.controlCfg.stiffness, robotCfg_.controlCfg.damping, 0);
+    lastActions_(t, 0) = actions_[t];  // 以训练顺序存储
   }
 }
 
@@ -149,12 +156,6 @@ void LeggedRLController::computeObservation() {
   vector3_t zyx = rbdState_.segment<3>(0);
   matrix_t inverseRot = getRotationMatrixFromZyxEulerAngles(zyx).inverse();
 
-  // linear velocity (base frame)
-  vector3_t baseLinVel = inverseRot * rbdState_.segment<3>(info.generalizedCoordinatesNum + 3);
-  // Angular velocity
-  vector3_t baseAngVel(imuSensorHandles_.getAngularVelocity()[0], imuSensorHandles_.getAngularVelocity()[1],
-                       imuSensorHandles_.getAngularVelocity()[2]);
-
   // Projected gravity
   vector3_t gravityVector(0, 0, -1);
   vector3_t projectedGravity(inverseRot * gravityVector);
@@ -162,37 +163,30 @@ void LeggedRLController::computeObservation() {
   // command
   vector3_t command = command_;
 
-  // dof position and dof velocity
+  // 读取关节状态 (pinocchio 顺序) 并重排为训练顺序
   vector_t jointPos(12);
   vector_t jointVel(12);
-  for (size_t i = 0; i < 12; i++) {
-    jointPos[i] = hybridJointHandles_[i].getPosition();
-    jointVel[i] = hybridJointHandles_[i].getVelocity();
+  vector_t defaultAngles(12);
+  for (int i = 0; i < 12; i++) {
+    int t = kCppToTrain[i];  // pinocchio 索引 i 对应的训练索引
+    jointPos[t] = hybridJointHandles_[i].getPosition();
+    jointVel[t] = hybridJointHandles_[i].getVelocity();
+    defaultAngles[t] = defaultJointAngles_(i, 0);
   }
 
-  // actions
+  // lastActions_ 已经以训练顺序存储
   vector_t actions(lastActions_);
-
-  // heights
-  int sampleCount = 187;
-  scalar_t measuredHeight = 0.0;
-  scalar_t baseHeight = rbdState_(5);
-  vector_t heights(sampleCount);
-  heights.fill(baseHeight - 0.5 - measuredHeight);
 
   RLRobotCfg::ObsScales& obsScales = robotCfg_.obsScales;
   matrix_t commandScaler = Eigen::DiagonalMatrix<scalar_t, 3>(obsScales.linVel, obsScales.linVel, obsScales.angVel);
 
-  vector_t obs(235);
+  vector_t obs(42);
   // clang-format off
-  obs << baseLinVel * obsScales.linVel,
-      baseAngVel * obsScales.angVel,
-      projectedGravity,
-      commandScaler * command,
-      (jointPos - defaultJointAngles_) * obsScales.dofPos,
-      jointVel * obsScales.dofVel,
-      actions,
-      heights * obsScales.heightMeasurements;
+  obs << projectedGravity,
+         commandScaler * command,
+         (jointPos - defaultAngles) * obsScales.dofPos,
+         jointVel * obsScales.dofVel,
+         actions;
   // clang-format on
 
   for (size_t i = 0; i < obs.size(); i++) {

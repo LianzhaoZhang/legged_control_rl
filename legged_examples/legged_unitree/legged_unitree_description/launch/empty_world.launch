@@ -12,7 +12,24 @@
         <arg name="world_name" value="$(find legged_gazebo)/worlds/empty_world.world"/>
     </include>
     <!-- push robot_description to factory and spawn robot in gazebo -->
-    <node name="spawn_urdf" pkg="gazebo_ros" type="spawn_model" clear_params="true"
-          args="-z 0.5 -param legged_robot_description -urdf -model $(arg robot_type)" output="screen"/>
+    <node name="spawn_urdf" pkg="gazebo_ros" type="spawn_model" clear_params="true" output="screen"
+        args="-z 0.3 
+            -param legged_robot_description 
+            -urdf 
+            -model $(arg robot_type)
+            -z 0.18 
+            -J RF_HAA -0.75 
+            -J LF_HAA  0.75 
+            -J RH_HAA -0.75 
+            -J LH_HAA  0.75 
+            -J RF_HFE  1.00 
+            -J LF_HFE  1.00 
+            -J RH_HFE  1.00 
+            -J LH_HFE  1.00 
+            -J RF_KFE -2.10 
+            -J LF_KFE -2.10 
+            -J RH_KFE -2.10 
+            -J LH_KFE -2.10             
+            " />
 
 </launch>
